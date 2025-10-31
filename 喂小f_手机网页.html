@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>喂小F｜养成小游戏</title>
+  <style>
+    :root{
+      --bg-1:#fff0f6;--bg-2:#f0f9ff;--text:#222;--accent:#ff6aa2;--accent-2:#8b5cf6;
+      --btn-text:#fff;--card:#ffffffcc;--shadow:0 10px 25px rgba(0,0,0,.08);
+      --wipe-1:#22c55e;--wipe-2:#06b6d4;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;display:grid;place-items:center;min-height:100svh;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Noto Sans SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% 10%,var(--bg-1),transparent),
+        radial-gradient(1000px 500px at 90% 90%,var(--bg-2),transparent),
+        linear-gradient(#fff,#fff);
+    }
+    .card{
+      width:min(720px,92vw);background:var(--card);backdrop-filter:blur(6px);
+      border-radius:20px;box-shadow:var(--shadow);padding:22px clamp(18px,4vw,28px);text-align:center;
+    }
+    h1{
+      margin:0 0 6px;font-size:clamp(20px,5vw,28px);font-weight:700;letter-spacing:.5px;
+      background:linear-gradient(90deg,var(--accent),var(--accent-2));
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+    }
+    .sub{opacity:.7;margin:0 0 14px;font-size:14px}
+    .f-wrap{position:relative;display:grid;place-items:center}
+    #f{font-size:clamp(64px,18vw,112px);line-height:1;display:inline-block;transition:font-size .2s,transform .2s;user-select:none}
+    .speech{
+      position:absolute;top:-8px;right:6px;transform:translate(10%,-100%);
+      background:#fff;border-radius:12px;padding:6px 10px;box-shadow:var(--shadow);font-size:13px;color:#333;
+    }
+    .speech::after{
+      content:"";position:absolute;bottom:-8px;right:16px;border:8px solid transparent;border-top-color:#fff;
+    }
+    #food{margin:10px 0 2px;min-height:1.2em;font-size:clamp(28px,9vw,48px)}
+    #log{margin-top:8px;font-size:13px;color:#555;min-height:1em}
+
+    /* 按钮：防误触更疏、更大触控区；窄屏上下排 */
+    .row{display:grid;gap:16px;grid-auto-flow:column;justify-content:center;align-items:center;padding:6px 0}
+    button.btn{min-width:120px;padding:16px 26px}
+    @media (max-width:420px){
+      .row{grid-auto-flow:row;gap:14px}
+      button.btn{width:100%}
+    }
+    button.btn{
+      appearance:none;border:0;cursor:pointer;border-radius:999px;font-size:clamp(16px,4vw,18px);font-weight:700;color:var(--btn-text);
+      background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 8px 18px rgba(139,92,246,.28);transition:transform .06s;touch-action:manipulation;
+    }
+    button.btn.secondary{background:linear-gradient(135deg,var(--wipe-1),var(--wipe-2));box-shadow:0 8px 18px rgba(34,197,94,.25)}
+    button.btn:active{transform:translateY(1px) scale(.99)}
+    button.btn[disabled]{opacity:.5;cursor:not-allowed}
+    .meta{margin-top:10px;font-size:14px;opacity:.8}
+    .reset{background:none;border:0;color:#6b7280;text-decoration:underline;font-size:14px}
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <h1>喂小F</h1>
+    <p class="sub">点“喂食”给小F随机食物，吃 50 次就会饱～ 第 25 次好像会发生些什么……？。</p>
+
+    <section class="f-wrap" aria-live="polite">
+      <div id="f" role="img" aria-label="小F">😗</div>
+      <div id="speech" class="speech" hidden>我吃饱了！</div>
+    </section>
+
+    <div id="food" aria-live="polite" aria-atomic="true"></div>
+    <div id="log"></div>
+
+    <div class="row" style="margin-top:8px;">
+      <button id="feed" class="btn" aria-controls="food f count">喂食 🍚</button>
+      <button id="wipe" class="btn secondary" hidden>擦嘴 🧻</button>
+      <button id="reset" class="reset" hidden>重来</button>
+    </div>
+
+    <p class="meta">已喂：<strong id="count">0</strong>/50</p>
+  </main>
+
+  <script>
+    // —— 配置 —— //
+    const FULL = 50;     // 吃饱次数
+    const WIPE_AT = 25;  // 第25次需要擦嘴
+
+    // —— 食物表 —— //
+    const foods = [
+      {emoji:"🍎", name:"苹果"},{emoji:"🍌", name:"香蕉"},{emoji:"🍇", name:"葡萄"},{emoji:"🍉", name:"西瓜"},{emoji:"🍓", name:"草莓"},
+      {emoji:"🍒", name:"樱桃"},{emoji:"🍑", name:"桃子"},{emoji:"🥝", name:"奇异果"},{emoji:"🍍", name:"菠萝"},{emoji:"🥕", name:"胡萝卜"},
+      {emoji:"🌽", name:"玉米"},{emoji:"🥦", name:"西兰花"},{emoji:"🍞", name:"面包"},{emoji:"🥨", name:"饼干"},{emoji:"🍜", name:"面条"},
+      {emoji:"🍙", name:"饭团"},{emoji:"🍣", name:"寿司"},{emoji:"🍕", name:"披萨"},{emoji:"🍪", name:"曲奇"},{emoji:"🍰", name:"蛋糕"},
+      {emoji:"🍫", name:"巧克力"},{emoji:"🥛", name:"牛奶"},{emoji:"🍶", name:"清酒"},{emoji:"🍯", name:"蜂蜜"},{emoji:"🧀", name:"奶酪"},
+      {emoji:"🥩", name:"牛排"},{emoji:"🍗", name:"鸡腿"},{emoji:"🍟", name:"薯条"},{emoji:"🍧", name:"刨冰"},{emoji:"🍤", name:"炸虾"},
+      {emoji:"🍩", name:"甜甜圈"},{emoji:"🌮", name:"塔可"},{emoji:"🥞", name:"松饼"},{emoji:"🍔", name:"汉堡"}
+    ];
+
+    // —— 元素 —— //
+    const fEl = document.getElementById('f');
+    const feedBtn = document.getElementById('feed');
+    const wipeBtn = document.getElementById('wipe');
+    const foodEl = document.getElementById('food');
+    const countEl = document.getElementById('count');
+    const speechEl = document.getElementById('speech');
+    const resetBtn = document.getElementById('reset');
+    const logEl = document.getElementById('log');
+
+    // —— 状态 —— //
+    let clicks = 0;
+    let needsWipe = false;
+    const baseSize = parseFloat(getComputedStyle(fEl).fontSize);
+    const stepPx = 3;
+
+    // —— 工具 —— //
+    const rand = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    // 表情动画：😗 -> 😙 -> 😗
+    function faceEatAnimation(){
+      fEl.textContent = '😙';
+      const currentClick = clicks;
+      setTimeout(() => {
+        if (!needsWipe && clicks === currentClick && clicks < FULL) {
+          fEl.textContent = '😗';
+        }
+      }, 160);
+    }
+
+    // 喂一次
+    function feedOnce(){
+      if (clicks >= FULL || needsWipe) return;
+
+      clicks++;
+      const food = rand(foods);
+
+      foodEl.textContent = food.emoji;
+      logEl.textContent = `（投喂${food.name}，饱食度+2）`;
+      countEl.textContent = clicks;
+
+      faceEatAnimation();
+
+      // 体型增大 + 轻微弹跳
+      fEl.style.fontSize = (baseSize + stepPx * clicks) + 'px';
+      fEl.animate(
+        [{transform:'scale(1)'},{transform:'scale(1.08)'},{transform:'scale(1)'}],
+        {duration:220,easing:'ease-out'}
+      );
+
+      // 第25次需要擦嘴
+      if (clicks === WIPE_AT) {
+        needsWipe = true;
+        feedBtn.disabled = true;
+        wipeBtn.hidden = false;
+        fEl.textContent = '🤤';
+        logEl.textContent = `（投喂${food.name}，饱食度+2）需要擦嘴～`;
+      }
+
+      // 吃饱
+      if (clicks === FULL) {
+        feedBtn.disabled = true;
+        speechEl.hidden = false;
+        speechEl.textContent = '我吃饱了！';
+        resetBtn.hidden = false;
+      }
+    }
+
+    // 擦嘴
+    function wipe(){
+      if (!needsWipe) return;
+      needsWipe = false;
+      wipeBtn.hidden = true;
+      feedBtn.disabled = false;
+      fEl.textContent = '😗';
+      logEl.textContent = '（擦干净啦！请继续投喂）';
+    }
+
+    // 重来
+    function reset(){
+      clicks = 0;
+      needsWipe = false;
+      countEl.textContent = '0';
+      foodEl.textContent = '';
+      logEl.textContent = '';
+      fEl.textContent = '😗';
+      fEl.style.fontSize = baseSize + 'px';
+      feedBtn.disabled = false;
+      wipeBtn.hidden = true;
+      speechEl.hidden = true;
+      resetBtn.hidden = true;
+    }
+
+    // 事件
+    feedBtn.addEventListener('click', feedOnce);
+    wipeBtn.addEventListener('click', wipe);
+    resetBtn.addEventListener('click', reset);
+
+    // 键盘（桌面端辅助）：空格/回车喂食；W/w 擦嘴
+    document.addEventListener('keydown', (e)=>{
+      if((e.key === ' ' || e.key === 'Enter') && !feedBtn.disabled && !needsWipe){
+        e.preventDefault();
+        feedOnce();
+      }else if((e.key === 'w' || e.key === 'W') && !wipeBtn.hidden){
+        e.preventDefault();
+        wipe();
+      }
+    });
+
+    // —— 可选：控制台自测 —— //
+    window.runSmokeTests = function(){
+      const assert = (ok,msg)=>console.assert(ok,msg);
+
+      // 1) 基础喂食动画回落
+      reset(); feedOnce();
+      setTimeout(()=>{
+        assert(fEl.textContent==='😗','喂食后应回到 😗');
+        assert(Number(countEl.textContent)===1,'计数应为 1'); console.log('[Test1] OK');
+      }, 220);
+
+      // 2) 第25次需要擦嘴
+      setTimeout(()=>{
+        reset(); for(let i=0;i<25;i++) feedOnce();
+        assert(fEl.textContent==='🤤','第25次后应为 🤤');
+        assert(feedBtn.disabled===true,'喂食按钮应禁用');
+        assert(!wipeBtn.hidden,'应显示擦嘴按钮'); console.log('[Test2] OK');
+
+        // 3) 擦嘴后可继续喂
+        wipe(); const before = clicks; feedOnce();
+        assert(fEl.textContent==='😗' || fEl.textContent==='😙','擦嘴后喂食表情正常');
+        assert(clicks===before+1,'擦嘴后喂食计数应继续增加'); console.log('[Test3] OK');
+
+        // 4) 吃饱终止
+        while(clicks<FULL) feedOnce();
+        assert(feedBtn.disabled===true,'吃饱后喂食按钮应禁用');
+        assert(!speechEl.hidden,'吃饱提示应显示'); console.log('[Test4] OK — All passed');
+      }, 260);
+    };
+  </script>
+</body>
+</html>
